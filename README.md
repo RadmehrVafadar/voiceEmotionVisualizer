@@ -1,7 +1,10 @@
 
 Hello!
 This projects main goal was to explore a unique way of generative art using music.
-Hope you enjoy!
+Here is the link for the live demo: https://radmehrvafadar.github.io/voiceEmotionVisualizer/
+
+Below is the instructions on how to run this project locally.
+Enjoy!
 
 INSTRUCTIONS: 
 1. Drag and Drop your mp4 or MIDI file to the top bar
