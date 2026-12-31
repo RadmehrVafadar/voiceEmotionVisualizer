@@ -91,13 +91,16 @@ export default function HomePage() {
     // Animation settings
     const maxAmpDisp = 100;   // global amplitude displacement
     const noiseAmp = 10;     // noise amplitude near sphere
+    const interactionRadius = 100;
+    const randomFactor = 0.2;
     let frameId: number;
 
     // Mouse interaction setup
     const raycaster = new THREE.Raycaster();
     const mouse = new THREE.Vector2();
     const mouseWorldPos = new THREE.Vector3();
-    const tempVector = new THREE.Vector3();
+    const particlePos = new THREE.Vector3();
+    const direction = new THREE.Vector3();
     
     // Add a div for the cursor indicator
     const cursorDiv = document.createElement('div');
@@ -177,11 +180,19 @@ export default function HomePage() {
         const posAttr = geometry.attributes.position as THREE.BufferAttribute;
         const colAttr = geometry.attributes.color as THREE.BufferAttribute;
         const t = performance.now() * 0.001;
+        const radius = baseRadius + globalAmp * maxAmpDisp;
+        const hueOffset = 0.1 * Math.sin(t * 2);
+        const baseSat = 0.5 + globalAmp * 0.5;
+        const baseLit = 0.3 + globalAmp * 0.4;
+        const highlightHue = isMouseDown ? 0.0 /* red */ : 0.6 /* blue */;
+        const forceOrigin = isMouseDown ? particlePos : mouseWorldPos;
+        const forceTarget = isMouseDown ? mouseWorldPos : particlePos;
+
         for (let i = 0; i < PARTICLES; i++) {
           const ix = i * 3;
           const dx = directions[ix], dy = directions[ix + 1], dz = directions[ix + 2];
           const noise = (Math.random() - 0.1) * noiseAmp;
-          const disp = baseRadius + globalAmp * maxAmpDisp + noise;
+          const disp = radius + noise;
           
           // Calculate particle position
           let px = dx * disp;
@@ -190,33 +201,26 @@ export default function HomePage() {
           
           // Base color calculation (audio-reactive)
           const hueJitter = (Math.random() - 0.5) * 0.4;
-          const baseHue = (centroid + hueJitter + 0.1 * Math.sin(t * 2)) % 1;
-          const baseSat = 0.5 + globalAmp * 0.5;
-          const baseLit = 0.3 + globalAmp * 0.4;
+          const baseHue = (centroid + hueJitter + hueOffset) % 1;
           let finalHue = baseHue;
           let finalSat = baseSat;
           let finalLit = baseLit;
           
           // Mouse interaction using the 3D position
-          const particlePos = new THREE.Vector3(px, py, pz);
-          const distanceToMouse = particlePos.distanceTo(mouseWorldPos);
-          const interactionRadius = 100;
+          particlePos.set(px, py, pz);
+          const distanceToMouse = direction.subVectors(forceTarget, forceOrigin).length();
           
           if (distanceToMouse < interactionRadius) {
             const strength = 1 - distanceToMouse / interactionRadius; // 0 at edge, 1 at center
             const force = Math.pow(strength, 2) * 15;
-            const direction = new THREE.Vector3()
-              .subVectors(isMouseDown ? mouseWorldPos : particlePos, isMouseDown ? particlePos : mouseWorldPos)
-              .normalize();
+            direction.divideScalar(distanceToMouse || 1);
             
             // Apply force with some randomness
-            const randomFactor = 0.2;
             px += direction.x * force * (1 + (Math.random() - 0.5) * randomFactor);
             py += direction.y * force * (1 + (Math.random() - 0.5) * randomFactor);
             pz += direction.z * force * (1 + (Math.random() - 0.5) * randomFactor);
             
             // Blend the base hue towards a highlight hue based on strength
-            const highlightHue = isMouseDown ? 0.0 /* red */ : 0.6 /* blue */;
             finalHue = THREE.MathUtils.lerp(baseHue, highlightHue, strength);
             finalSat = THREE.MathUtils.clamp(baseSat + strength * 0.3, 0, 1);
             finalLit = THREE.MathUtils.clamp(baseLit + strength * 0.2, 0, 1);
