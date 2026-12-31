@@ -3,25 +3,35 @@
 // immersive 3D audio-reactive particle swarm with emotion-based color range, controlled noise near sphere, and spinning
 
 'use client';
-import React, { useEffect, useRef, useState, ChangeEvent } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, ChangeEvent } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Midi } from '@tonejs/midi';
 
 export default function HomePage() {
   const mountRef = useRef<HTMLDivElement>(null);
+  const controlsRef = useRef<OrbitControls | null>(null);
   const [file, setFile] = useState<File | null>(null);
-  const [mousePosition, setMousePosition] = useState<{ x: number, y: number }>({ x: 0, y: 0 });
   const [isMouseDown, setIsMouseDown] = useState(false);
 
   const analyserRef = useRef<AnalyserNode | null>(null);
   const freqDataRef = useRef<Uint8Array | null>(null);
   const timeDataRef = useRef<Uint8Array | null>(null);
 
+  // OrbitControls removes its key listener from canvas.getRootNode(). Disconnect
+  // before React detaches the canvas and reconnect if Suspense restores it.
+  useLayoutEffect(() => {
+    const controls = controlsRef.current;
+    if (controls?.domElement) controls.connect(controls.domElement);
+    return () => controlsRef.current?.disconnect();
+  }, []);
+
   useEffect(() => {
     // Three.js scene
-    const width = mountRef.current!.clientWidth;
-    const height = mountRef.current!.clientHeight;
+    const mount = mountRef.current;
+    if (!mount) return;
+    const width = mount.clientWidth;
+    const height = mount.clientHeight;
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x000000);
 
@@ -33,10 +43,12 @@ export default function HomePage() {
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = true;
-    mountRef.current!.appendChild(renderer.domElement);
+    const canvas = renderer.domElement;
+    mount.appendChild(canvas);
 
     // Controls
-    const controls = new OrbitControls(camera, renderer.domElement);
+    const controls = new OrbitControls(camera, canvas);
+    controlsRef.current = controls;
     controls.enableDamping = true;
     controls.dampingFactor = 0.1;
     controls.minDistance = 50;
@@ -110,13 +122,12 @@ export default function HomePage() {
     cursorDiv.style.transform = 'translate(-50%, -50%)';
     cursorDiv.style.zIndex = '1000';
     cursorDiv.style.transition = 'transform 0.1s ease-out';
-    mountRef.current!.appendChild(cursorDiv);
+    mount.appendChild(cursorDiv);
 
     const handleMouseMove = (event: MouseEvent) => {
-      const rect = renderer.domElement.getBoundingClientRect();
+      const rect = canvas.getBoundingClientRect();
       const x = event.clientX - rect.left;
       const y = event.clientY - rect.top;
-      setMousePosition({ x, y });
       
       // Update cursor position
       cursorDiv.style.left = `${x}px`;
@@ -135,20 +146,19 @@ export default function HomePage() {
       mouseWorldPos.copy(pos);
     };
 
-    // Add event listeners
-    renderer.domElement.addEventListener('mousemove', handleMouseMove);
-    renderer.domElement.addEventListener('mousedown', () => {
+    const handleMouseDown = () => {
       setIsMouseDown(true);
       cursorDiv.style.transform = 'translate(-50%, -50%) scale(1.5)';
-    });
-    renderer.domElement.addEventListener('mouseup', () => {
+    };
+    const handleMouseUp = () => {
       setIsMouseDown(false);
       cursorDiv.style.transform = 'translate(-50%, -50%) scale(1)';
-    });
-    renderer.domElement.addEventListener('mouseleave', () => {
-      setIsMouseDown(false);
-      cursorDiv.style.transform = 'translate(-50%, -50%) scale(1)';
-    });
+    };
+
+    canvas.addEventListener('mousemove', handleMouseMove);
+    canvas.addEventListener('mousedown', handleMouseDown);
+    canvas.addEventListener('mouseup', handleMouseUp);
+    canvas.addEventListener('mouseleave', handleMouseUp);
 
     const animate = () => {
       controls.update();
@@ -241,23 +251,30 @@ export default function HomePage() {
     };
     animate();
 
-    window.addEventListener('resize', () => {
-      const w = mountRef.current!.clientWidth;
-      const h = mountRef.current!.clientHeight;
+    const handleResize = () => {
+      const w = mount.clientWidth;
+      const h = mount.clientHeight;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
-    });
+    };
+    window.addEventListener('resize', handleResize);
 
     return () => {
       cancelAnimationFrame(frameId);
+      window.removeEventListener('resize', handleResize);
+      canvas.removeEventListener('mousemove', handleMouseMove);
+      canvas.removeEventListener('mousedown', handleMouseDown);
+      canvas.removeEventListener('mouseup', handleMouseUp);
+      canvas.removeEventListener('mouseleave', handleMouseUp);
+      controlsRef.current = null;
+      controls.dispose();
+      geometry.dispose();
+      material.dispose();
       renderer.dispose();
       scene.clear();
-      mountRef.current?.removeChild(cursorDiv);
-      renderer.domElement.removeEventListener('mousemove', handleMouseMove);
-      renderer.domElement.removeEventListener('mousedown', () => setIsMouseDown(true));
-      renderer.domElement.removeEventListener('mouseup', () => setIsMouseDown(false));
-      renderer.domElement.removeEventListener('mouseleave', () => setIsMouseDown(false));
+      cursorDiv.remove();
+      canvas.remove();
     };
   }, []);
 
